@@ -1,127 +1,146 @@
+// Package server implements the eyas web server and its JSON API.
 package server
 
 import (
-	"embed"
+	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"net"
 	"net/http"
 	"os"
-	"strconv"
-	"strings"
 	"time"
 
-	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
-
-	"github.com/julienschmidt/httprouter"
 )
 
-var Static embed.FS
-var KeyPath string
+// DefaultMaxBodyBytes limits the size of encryption requests.
+const DefaultMaxBodyBytes = 10 << 20
 
-func Index(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	i, err := Static.ReadFile("index.html")
+// Config holds the server settings.
+type Config struct {
+	Listen       string // address to listen on, e.g. ":8443"
+	TLS          bool   // serve https using CertFile and KeyFile
+	CertFile     string
+	KeyFile      string
+	KeyDir       string // directory with one sub directory per PKCS7 key
+	Version      string // shown in the UI and returned by /api/version
+	MaxBodyBytes int64  // request size limit, DefaultMaxBodyBytes if 0
+}
+
+// Server is the eyas web server.
+type Server struct {
+	cfg    Config
+	keys   KeyStore
+	static fs.FS
+}
+
+// New creates a server serving the frontend from static.
+func New(cfg Config, static fs.FS) (*Server, error) {
+	st, err := os.Stat(cfg.KeyDir)
 	if err != nil {
-		errorOut(w, 500, "ERR00004", "Could read index.html", err)
-		return
+		return nil, fmt.Errorf("key directory: %w", err)
 	}
-	fmt.Fprint(w, string(i[:]))
+	if !st.IsDir() {
+		return nil, fmt.Errorf("key directory %s is not a directory", cfg.KeyDir)
+	}
+	if cfg.MaxBodyBytes <= 0 {
+		cfg.MaxBodyBytes = DefaultMaxBodyBytes
+	}
+	return &Server{cfg: cfg, keys: KeyStore{Dir: cfg.KeyDir}, static: static}, nil
 }
 
-func Server(SSL bool, Port int, LogFile string, LogLevel string, Keydir string) {
-	initLogging(LogFile, LogLevel)
-	if _, err := os.Stat(Keydir); errors.Is(err, os.ErrNotExist) {
-		log.Fatal().Err(err).Str("id", "ERR00003").Str("parameter", "keydir").Str("got", Keydir)
+// Handler returns the HTTP handler with all routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/keys", s.handleKeys)
+	mux.HandleFunc("GET /api/version", s.handleVersion)
+	mux.HandleFunc("POST /api/encrypt/single", s.handleEncryptSingle)
+	mux.HandleFunc("POST /api/encrypt/yaml", s.handleEncryptYAML)
+	mux.HandleFunc("POST /api/encrypt/csv", s.handleEncryptCSV)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	apiNotFound := func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "ERR00005", "Unknown API endpoint "+r.Method+" "+r.URL.Path, nil)
 	}
-	KeyPath = Keydir
+	mux.HandleFunc("GET /api/", apiNotFound)
+	mux.HandleFunc("POST /api/", apiNotFound)
+	mux.Handle("GET /", http.FileServerFS(s.static))
+	return logRequests(securityHeaders(mux))
+}
 
-	router := httprouter.New()
-	router.GET("/", Index)
-	router.GET("/index.html", Index)
-	router.GET("/api/keys", PKCS7Keys)
-	router.POST("/api/encrypt/single", EncryptSingle)
-	router.POST("/api/encrypt/yaml", EncryptYaml)
-	router.POST("/api/encrypt/csv", EncryptCSV)
-	router.ServeFiles("/static/*filepath", http.FS(Static))
-	log.Info().Bool("ssl", SSL).Int("port", Port).Str("logfile", LogFile).Str("loglevel", LogLevel).Msg("Starting server")
-	if SSL {
-		if err := http.ListenAndServeTLS(":"+strconv.Itoa(Port), "ssl/server.crt", "ssl/server.key", router); err != nil {
-			log.Fatal().Err(err).Msg("Startup failed")
+// Run serves until ctx is cancelled, then shuts down gracefully.
+func (s *Server) Run(ctx context.Context) error {
+	srv := &http.Server{
+		Addr:              s.cfg.Listen,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	log.Info().Str("listen", s.cfg.Listen).Bool("ssl", s.cfg.TLS).Str("keydir", s.cfg.KeyDir).
+		Str("version", s.cfg.Version).Msg("Starting server")
+
+	errc := make(chan error, 1)
+	go func() {
+		if s.cfg.TLS {
+			errc <- srv.ListenAndServeTLS(s.cfg.CertFile, s.cfg.KeyFile)
+		} else {
+			errc <- srv.ListenAndServe()
 		}
-	} else {
-		if err := http.ListenAndServe(":"+strconv.Itoa(Port), router); err != nil {
-			log.Fatal().Err(err).Msg("Startup failed")
+	}()
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+		log.Info().Msg("Shutting down server")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return err
 		}
+		if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
 	}
 }
 
-func initLogging(LogFile string, LogLevel string) {
-	switch strings.ToLower(LogLevel) {
-	case "trace":
-		{
-			zerolog.SetGlobalLevel(zerolog.TraceLevel)
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		if r.URL.Path == "/api" || len(r.URL.Path) > 5 && r.URL.Path[:5] == "/api/" {
+			h.Set("Cache-Control", "no-store")
 		}
-	case "debug":
-		{
-			zerolog.SetGlobalLevel(zerolog.DebugLevel)
-		}
-	case "info":
-		{
-			zerolog.SetGlobalLevel(zerolog.InfoLevel)
-		}
-	case "warn":
-		{
-			zerolog.SetGlobalLevel(zerolog.WarnLevel)
-		}
-	case "error":
-		{
-			zerolog.SetGlobalLevel(zerolog.ErrorLevel)
-		}
-	case "fatal":
-		{
-			zerolog.SetGlobalLevel(zerolog.FatalLevel)
-		}
-	case "panic":
-		{
-			zerolog.SetGlobalLevel(zerolog.PanicLevel)
-		}
-	default:
-		{
-			expected := zerolog.Arr().
-				Str("trace").
-				Str("debug").
-				Str("info").
-				Str("warn").
-				Str("error").
-				Str("fatal").
-				Str("panic")
-			log.Error().
-				Str("error", "Wrong Parameter").
-				Str("id", "ERR00001").
-				Str("parameter", "loglevel").
-				Array("expected", expected).
-				Str("got", LogLevel).
-				Msg("Illegal log level " + LogLevel)
-			fmt.Println("Illegal log level " + LogLevel)
-			os.Exit(1)
-		}
-	}
-	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
-	if LogFile == "" {
-		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339})
-	} else {
-		f, err := os.OpenFile(LogFile, os.O_CREATE|os.O_APPEND, os.FileMode(0640))
-		if err != nil {
-			log.Error().
-				Err(err).
-				Str("id", "ERR00002").
-				Str("parameter", "logfile").
-				Str("got", LogFile).
-				Msg("Can't open log file  " + LogFile)
-			fmt.Println("Can't open log file " + LogFile)
-			os.Exit(1)
-		}
-		log.Logger = zerolog.New(f)
-	}
+		next.ServeHTTP(w, r)
+	})
+}
 
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		log.Debug().Str("id", "DBG00002").Str("method", r.Method).Str("path", r.URL.Path).
+			Int("status", rec.status).Str("remote", r.RemoteAddr).Dur("duration", time.Since(start)).Msg("Request")
+	})
 }

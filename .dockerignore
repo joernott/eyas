@@ -1,0 +1,10 @@
+.git
+.github
+dist
+keys
+ssl
+deploy
+*.exe
+*.test
+*.out
+.pkgroot

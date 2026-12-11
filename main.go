@@ -1,20 +1,16 @@
+// Command eyas is a web frontend for hiera-eyaml compatible encryption.
 package main
 
 import (
-	"embed"
+	"os"
 
 	"github.com/joernott/eyas/cmd"
-	"github.com/joernott/eyas/server"
+	"github.com/joernott/eyas/web"
 )
 
-// It will add the specified files.
-//go:embed index.html
-// It will add all non-hidden file in images, css, and js.
-//go:embed audio fonts images img css js
-
-var Static embed.FS
-
 func main() {
-	server.Static = Static
-	cmd.Execute()
+	cmd.Static = web.FS
+	if err := cmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }

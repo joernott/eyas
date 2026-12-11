@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eyas - EYAml Server</title>
+  <link rel="stylesheet" href="css/lcars.min.css">
+  <link rel="stylesheet" href="css/eyas.css">
+  <script src="js/eyas.js" defer></script>
+</head>
+<body>
+	<div class="lcars-app-container">
+
+		<!-- HEADER ==================================================== -->
+		<div id="header" class="lcars-row header lcars-indigo-bg">
+			<div class="lcars-elbow left-bottom lcars-indigo-bg"></div>
+			<div class="lcars-bar horizontal lcars-indigo-bg">
+				<div class="lcars-title right lcars-indigo-bg">EYAml Server</div>
+			</div>
+			<div class="lcars-bar horizontal right-end decorated lcars-indigo-bg"></div>
+		</div>
+
+		<!-- SIDE MENU ================================================= -->
+		<nav id="left-menu" class="lcars-column start-space lcars-u-1">
+			<a href="#single" data-view="single"><div class="lcars-element button lcars-indigo-bg">Single key</div></a>
+			<a href="#yaml" data-view="yaml"><div class="lcars-element button lcars-indigo-bg">YAML</div></a>
+			<a href="#csv" data-view="csv"><div class="lcars-element button lcars-indigo-bg">CSV</div></a>
+			<a href="#output" data-view="output"><div class="lcars-element lcars-eggplant-bg">Output</div></a>
+			<a href="#documentation" data-view="documentation"><div class="lcars-element button lcars-indigo-bg">Documentation</div></a>
+			<a href="#about" data-view="about"><div class="lcars-element button lcars-indigo-bg">About</div></a>
+			<!-- FILLER -->
+			<div class="lcars-bar lcars-u-1 lcars-indigo-bg"></div>
+		</nav>
+
+		<!-- FOOTER ==================================================== -->
+		<div id="footer" class="lcars-row">
+			<div class="lcars-elbow left-top lcars-indigo-bg"></div>
+			<div class="lcars-bar horizontal both-divider bottom lcars-indigo-bg"></div>
+			<div class="lcars-bar horizontal right-end left-divider bottom lcars-indigo-bg"></div>
+		</div>
+
+		<!-- MAIN CONTAINER -->
+		<main id="container">
+
+			<div id="message" class="lcars-element lcars-u-13 lcars-tamarillo-bg lcars-white-color" role="alert" hidden></div>
+
+			<!-- Single key encryption -->
+			<section class="lcars-column lcars-u-13 view" id="view-single" hidden>
+				<form id="form-single" action="api/encrypt/single">
+					<div class="lcars-row">
+						<div class="lcars-bracket left hollow lcars-danub-bg eyas-bracket"></div>
+						<div class="lcars-column">
+							<div class="lcars-row">
+								<div class="lcars-element lcars-danub-bg lcars-u-12"><h2>Encrypt single key</h2></div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="single_key">Key</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="single_key" name="key" type="text" value="mymodule::mypassword" class="input" required autocomplete="off">
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="single_password1">Password</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="single_password1" name="password1" type="password" class="input" required autocomplete="new-password">
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="single_password2">Repeat password</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="single_password2" name="password2" type="password" class="input" required autocomplete="new-password">
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2 fill">Output type</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10 fill">
+									<fieldset>
+										<input type="radio" id="single_block" name="output" value="block" checked><label for="single_block">Block</label><br>
+										<input type="radio" id="single_string" name="output" value="string"><label for="single_string">String</label><br>
+									</fieldset>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2-2">
+									<label for="single_use">Use PKCS7 key(s)</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10-2">
+									<select id="single_use" name="use" size="5" multiple class="input key-select lcars-periwinkle-bg"></select>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">&nbsp;</div>
+								<div class="lcars-text-box lcars-u-10">
+									<input type="submit" value="Encrypt" class="lcars-element button rounded lcars-periwinkle-bg lcars-black-color">
+								</div>
+							</div>
+						</div>
+						<div class="lcars-bracket right hollow lcars-dodger-blue-bg eyas-bracket"></div>
+					</div>
+				</form>
+			</section>
+
+			<!-- YAML encryption -->
+			<section class="lcars-column lcars-u-13 view" id="view-yaml" hidden>
+				<form id="form-yaml" action="api/encrypt/yaml">
+					<div class="lcars-row">
+						<div class="lcars-bracket left hollow lcars-danub-bg eyas-bracket"></div>
+						<div class="lcars-column">
+							<div class="lcars-row">
+								<div class="lcars-element lcars-danub-bg lcars-u-12"><h2>Encrypt all values in YAML</h2></div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2-8">
+									<label for="yaml_yaml">YAML</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10-8">
+									<textarea id="yaml_yaml" name="yaml" cols="40" rows="20" class="input code" required spellcheck="false"
+										placeholder="---&#10;mymodule::db_password: secret&#10;mymodule::users:&#10;  admin: another secret"></textarea>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2 fill">Output type</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10 fill">
+									<fieldset>
+										<input type="radio" id="yaml_block" name="output" value="block" checked><label for="yaml_block">Block</label><br>
+										<input type="radio" id="yaml_string" name="output" value="string"><label for="yaml_string">String</label><br>
+									</fieldset>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2-2">
+									<label for="yaml_use">Use PKCS7 key(s)</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10-2">
+									<select id="yaml_use" name="use" size="5" multiple class="input key-select lcars-periwinkle-bg"></select>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">&nbsp;</div>
+								<div class="lcars-text-box lcars-u-10">
+									<input type="submit" value="Encrypt" class="lcars-element button rounded lcars-periwinkle-bg lcars-black-color">
+								</div>
+							</div>
+						</div>
+						<div class="lcars-bracket right hollow lcars-dodger-blue-bg eyas-bracket"></div>
+					</div>
+				</form>
+			</section>
+
+			<!-- CSV encryption -->
+			<section class="lcars-column lcars-u-13 view" id="view-csv" hidden>
+				<form id="form-csv" action="api/encrypt/csv">
+					<div class="lcars-row">
+						<div class="lcars-bracket left hollow lcars-danub-bg eyas-bracket"></div>
+						<div class="lcars-column">
+							<div class="lcars-row">
+								<div class="lcars-element lcars-danub-bg lcars-u-12"><h2>Encrypt all keys in CSV</h2></div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2-8">
+									<label for="csv_csv">CSV</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10-8">
+									<textarea id="csv_csv" name="csv" cols="40" rows="20" class="input code" required spellcheck="false"
+										placeholder="mymodule::db_password,secret&#10;mymodule::api_token,another secret"></textarea>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="csv_keycol">Key column</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="csv_keycol" name="keycol" type="number" min="0" value="0" class="input" required>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="csv_passcol">Password column</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="csv_passcol" name="passcol" type="number" min="0" value="1" class="input" required>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="csv_separator">Separator</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="csv_separator" name="separator" type="text" size="3" value="," class="input" required title="A single character, or \t for tab">
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">
+									<label for="csv_header">Header line</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10">
+									<input id="csv_header" name="header" type="checkbox"><label for="csv_header">Skip the first line</label>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2 fill">Output type</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10 fill">
+									<fieldset>
+										<input type="radio" id="csv_block" name="output" value="block" checked><label for="csv_block">Block</label><br>
+										<input type="radio" id="csv_string" name="output" value="string"><label for="csv_string">String</label><br>
+									</fieldset>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2-2">
+									<label for="csv_use">Use PKCS7 key(s)</label>
+								</div>
+								<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-10-2">
+									<select id="csv_use" name="use" size="5" multiple class="input key-select lcars-periwinkle-bg"></select>
+								</div>
+							</div>
+							<div class="lcars-row">
+								<div class="lcars-text-box centered-right lcars-danub-bg lcars-black-color lcars-u-2">&nbsp;</div>
+								<div class="lcars-text-box lcars-u-10">
+									<input type="submit" value="Encrypt" class="lcars-element button rounded lcars-periwinkle-bg lcars-black-color">
+								</div>
+							</div>
+						</div>
+						<div class="lcars-bracket right hollow lcars-dodger-blue-bg eyas-bracket"></div>
+					</div>
+				</form>
+			</section>
+
+			<!-- Output: filled by js/eyas.js from template-output -->
+			<section class="lcars-column lcars-u-13 view" id="view-output" hidden></section>
+			<template id="template-output">
+				<div class="lcars-row output-block">
+					<div class="lcars-bracket left hollow lcars-danub-bg eyas-bracket"></div>
+					<div class="lcars-column">
+						<div class="lcars-row">
+							<div class="lcars-element lcars-danub-bg lcars-u-12"><h2 class="output-title"></h2></div>
+						</div>
+						<div class="lcars-text-box lcars-periwinkle-bg lcars-black-color lcars-u-12-8">
+							<textarea cols="40" rows="20" readonly class="output code" spellcheck="false"></textarea>
+						</div>
+						<div class="lcars-row">
+							<button type="button" class="lcars-element button rounded lcars-periwinkle-bg lcars-black-color output-copy">Copy</button>
+							<button type="button" class="lcars-element button rounded lcars-periwinkle-bg lcars-black-color output-download">Download</button>
+						</div>
+					</div>
+					<div class="lcars-bracket right hollow lcars-dodger-blue-bg eyas-bracket"></div>
+				</div>
+			</template>
+
+			<!-- Documentation -->
+			<section class="lcars-column lcars-u-13 view" id="view-documentation" hidden>
+				<div class="lcars-bracket top hollow lcars-danub-bg eyas-bracket"></div>
+				<div class="lcars-row fill centered"><h2 id="docu_top">EYaS - EYaml Server - Documentation</h2></div>
+				<div class="lcars-row fill centered">
+					<a href="#docu_purpose"><div class="lcars-element button rounded lcars-indigo-bg">Purpose</div></a>
+					<a href="#docu_frontend"><div class="lcars-element button rounded lcars-indigo-bg">Frontend</div></a>
+					<a href="#docu_installation"><div class="lcars-element button rounded lcars-indigo-bg">Installation</div></a>
+					<a href="#docu_configuration"><div class="lcars-element button rounded lcars-indigo-bg">Configuration</div></a>
+				</div>
+				<div class="lcars-bracket bottom hollow lcars-danub-bg eyas-bracket"></div>
+				<section id="docu_purpose">
+					<div class="lcars-bracket top hollow lcars-danub-bg eyas-bracket"></div>
+					<div class="lcars-row">
+						<div class="lcars-column lcars-u-1">&nbsp;</div>
+						<div class="lcars-column">
+							<h3>Purpose</h3>
+							<p>EYaS is a simple web frontend for <a href="https://github.com/voxpupuli/hiera-eyaml">hiera-eyaml</a> encryption. Its intended audience are users who don't have eyaml installed or no access to the public keys, as well as lazy system administrators who need to encrypt a lot of passwords at once.</p>
+							<p>EYaS encrypts natively in Go and produces the same ENC[PKCS7,...] values as <span class="code lcars-periwinkle-color">eyaml encrypt</span> (AES-256-CBC, RSA key transport). Neither eyaml nor Ruby are needed. It can encrypt a single password, a whole YAML file or a CSV list for one or more puppet servers using different PKCS7 keys.</p>
+						</div>
+					</div>
+					<div class="lcars-bracket bottom hollow lcars-danub-bg eyas-bracket"></div>
+				</section>
+				<section id="docu_frontend">
+					<div class="lcars-bracket top hollow lcars-danub-bg eyas-bracket"></div>
+					<div class="lcars-row">
+						<div class="lcars-column lcars-u-1">&nbsp;</div>
+						<div class="lcars-column">
+							<h3>Web Frontend</h3>
+							<p>The menu on the left has the buttons "Single key", "YAML" and "CSV" to encrypt a single password or a whole list. "Output" shows the last result, with buttons to copy or download it.</p>
+							<h4>Encrypting a single key</h4>
+							<p>The name of your hiera key goes into the "Key" field, e.g. "mymodule::mypassword" for the parameter "mypassword" of the puppet module "mymodule". "Password" and "Repeat password" must match. "Output type" selects a multi-line block or a single long line. "Use PKCS7 key(s)" lists all available public keys; select several to create the entry for multiple puppet servers at once.</p>
+							<h4>Encrypt a YAML file</h4>
+							<p>Paste a hiera YAML file into the "YAML" field. Every string or number value is encrypted, also inside nested hashes and arrays. Keys, comments and the order of entries are kept. Booleans, empty values, values which are already encrypted and the <span class="code lcars-periwinkle-color">lookup_options</span> section are left unchanged. The result is the complete YAML file for every selected key.</p>
+							<h4>Encrypt passwords from a CSV list</h4>
+							<p>Many password managers export comma separated text. Paste it into the "CSV" field and specify the "Key column" and "Password column" (numbering starts at 0) and the "Separator" (a single character, \t for tab). Quoted fields are supported. Tick "Skip the first line" if the list starts with a header line.</p>
+						</div>
+					</div>
+					<div class="lcars-bracket bottom hollow lcars-danub-bg eyas-bracket"></div>
+				</section>
+				<section id="docu_installation">
+					<div class="lcars-bracket top hollow lcars-danub-bg eyas-bracket"></div>
+					<div class="lcars-row">
+						<div class="lcars-column lcars-u-1">&nbsp;</div>
+						<div class="lcars-column">
+							<h3>Installation</h3>
+							<p>RPM and DEB packages, binaries for Linux and Windows and a container image are provided on the <a href="https://github.com/joernott/eyas/releases">release page</a>. The packages install <span class="code lcars-periwinkle-color">/usr/bin/eyas</span>, the configuration <span class="code lcars-periwinkle-color">/etc/eyas/eyas.yaml</span>, the key directory <span class="code lcars-periwinkle-color">/etc/eyas/keys</span> and the systemd service <span class="code lcars-periwinkle-color">eyas.service</span>.</p>
+							<p>The container image <span class="code lcars-periwinkle-color">ghcr.io/joernott/eyas</span> listens on port 8080 without TLS and expects the keys in /keys. Use a reverse proxy for TLS; the repository contains a docker compose example with traefik and Let's Encrypt.</p>
+						</div>
+					</div>
+					<div class="lcars-bracket bottom hollow lcars-danub-bg eyas-bracket"></div>
+				</section>
+				<section id="docu_configuration">
+					<div class="lcars-bracket top hollow lcars-danub-bg eyas-bracket"></div>
+					<div class="lcars-row">
+						<div class="lcars-column lcars-u-1">&nbsp;</div>
+						<div class="lcars-column">
+							<h3>Configuration</h3>
+							<p>Every setting can be given as command line flag, in the config file (default "eyas.yaml") or as environment variable with the prefix EYAS_, e.g. EYAS_PORT=8080.</p>
+							<dl>
+								<dt>--config string</dt><dd>Config file (default "eyas.yaml", optional unless given explicitly)</dd>
+								<dt>-b, --bind string</dt><dd>Address to listen on, all interfaces if empty</dd>
+								<dt>-p, --port int</dt><dd>Port to run the server on (default 8443)</dd>
+								<dt>-s, --ssl</dt><dd>Whether to use SSL or not (default true). Without SSL, passwords are transmitted as clear text; only use it behind a TLS terminating reverse proxy.</dd>
+								<dt>--sslcert string, --sslkey string</dt><dd>Certificate and unencrypted private key (default ssl/server.crt and ssl/server.key)</dd>
+								<dt>-k, --keydir string</dt><dd>Folder containing directories with PKCS7 public keys (default "keys")</dd>
+								<dt>-l, --logfile string</dt><dd>Where to log, defaults to stderr</dd>
+								<dt>-L, --loglevel string</dt><dd>One of panic, fatal, error, warn, info, debug, trace (default "info")</dd>
+							</dl>
+							<h4>Keys</h4>
+							<p>For every PKCS7 key to encrypt for, the keydir must contain a folder with a file named "public_key.pkcs7.pem" containing the PUBLIC key (certificate) of the puppet server. The folder names are shown in the UI. Keys can be added or removed while EYaS is running.</p>
+						</div>
+					</div>
+					<div class="lcars-bracket bottom hollow lcars-danub-bg eyas-bracket"></div>
+				</section>
+			</section>
+
+			<!-- About -->
+			<section class="lcars-column lcars-u-13 lcars-black-bg view" id="view-about" hidden>
+				<div class="lcars-row">
+					<div class="lcars-bracket left hollow lcars-danub-bg eyas-bracket"></div>
+					<div class="lcars-column lcars-u-10 full-centered">
+						<h2>EYaS - EYaml Server</h2>
+						Version: <span id="about-version">unknown</span><br>
+						Author: Jörn Ott<br>
+						License: <a href="https://opensource.org/licenses/BSD-3-Clause" target="_blank" rel="noopener">BSD 3 Clause</a><br>
+						Compatible with: <a href="https://github.com/voxpupuli/hiera-eyaml">hiera-eyaml</a><br>
+						Starring: <a href="https://github.com/joernweissenborn/lcars">LCARS</a> as UI theme<br>
+					</div>
+					<div class="lcars-bracket right hollow lcars-dodger-blue-bg eyas-bracket"></div>
+				</div>
+			</section>
+		</main>
+	</div>
+
+	<audio id="audDummy"></audio><!-- needed by lcars_audio.js to detect supported media types -->
+	<script src="js/lcars_audio.js"></script>
+</body>
+</html>

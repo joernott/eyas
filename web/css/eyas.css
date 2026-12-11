@@ -1,0 +1,156 @@
+/* eyas specific styles on top of the unmodified upstream LCARS css/lcars.min.css */
+
+/* roboto-condensed-300 - latin */
+@font-face {
+  font-family: 'Roboto Condensed';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../fonts/roboto-condensed-v25-latin-300.woff2') format('woff2'),
+       url('../fonts/roboto-condensed-v25-latin-300.woff') format('woff');
+}
+
+/* roboto-condensed-regular - latin */
+@font-face {
+  font-family: 'Roboto Condensed';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/roboto-condensed-v25-latin-regular.woff2') format('woff2'),
+       url('../fonts/roboto-condensed-v25-latin-regular.woff') format('woff');
+}
+
+/* roboto-condensed-700 - latin */
+@font-face {
+  font-family: 'Roboto Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/roboto-condensed-v25-latin-700.woff2') format('woff2'),
+       url('../fonts/roboto-condensed-v25-latin-700.woff') format('woff');
+}
+
+/* LCARS uses Arial; eyas prefers the condensed LCARS look. */
+body, html, input, textarea, select, option, button {
+  font-family: 'Roboto Condensed', Arial, sans-serif;
+}
+
+/* LCARS sets display on its containers, which would override [hidden]. */
+[hidden] {
+  display: none !important;
+}
+
+p, h1, h2, h3 {
+  margin-top: 1em;
+}
+
+pre {
+  display: inline;
+  white-space: pre-line;
+  word-wrap: break-word;
+}
+
+/* replaces the former inline style attributes (Content-Security-Policy) */
+.eyas-bracket {
+  border-color: #68c;
+  fill: #68c;
+}
+
+.input {
+  min-width: 340px;
+  color: black;
+  width: 100%;
+}
+
+.code,
+textarea.output {
+  font-family: 'Courier New', Courier, monospace;
+}
+
+textarea.output {
+  min-width: 340px;
+  color: black;
+  width: 100%;
+}
+
+input[type="checkbox"] {
+  width: auto;
+  margin-right: .5em;
+}
+
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+select {
+  overflow-y: auto;
+  display: inline-block;
+  vertical-align: top;
+  padding: 1px;
+  margin: 0;
+  border: none;
+  font-size: 1em;
+}
+
+option {
+  font-size: 1em;
+}
+
+/* <button> elements styled like LCARS elements */
+button.lcars-element {
+  border: none;
+  font-size: 1em;
+  margin-right: .5em;
+}
+
+input[type="submit"]:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+/* LCARS sizes columns and elements in fixed grid units (lcars-u-N), which
+   pushes headings and brackets out of the window on all but very wide
+   screens. Let the main area follow the available width instead. */
+#container {
+  min-width: 0;
+}
+
+#container .view.lcars-u-13 {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#container .view .lcars-column {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#container .view .lcars-row > .lcars-element.lcars-u-12 {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+#container .view .lcars-u-1 {
+  flex: 0 0 auto;
+}
+
+#message {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 3rem;
+  margin-bottom: 1em;
+  padding: .5rem 1.5rem;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+#left-menu a {
+  text-decoration: none;
+}

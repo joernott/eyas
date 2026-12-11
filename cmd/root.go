@@ -1,60 +1,112 @@
+// Package cmd implements the eyas command line interface.
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"net"
 	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
 
 	"github.com/joernott/eyas/server"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
 
-var (
-	cfgFile string
-)
+// Version is set at build time with
+// -ldflags "-X github.com/joernott/eyas/cmd.Version=x.y.z".
+var Version = "dev"
+
+// Static is the embedded frontend, set by main.
+var Static fs.FS
+
+var cfgFile string
 
 var rootCmd = &cobra.Command{
 	Use:   "eyas",
 	Short: "EYAml Server is a web frontend for encrypting passwords for puppet/hiera",
-	Long: `A web frontend to eyaml which allows a user to encrypt passwords for hiera
-	without the need to install eyaml on their machine and getting the public keys. Eyas
-	allows batch encryption and automatic password generation.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		server.Server(viper.GetBool("ssl"), viper.GetInt("port"), viper.GetString("logfile"), viper.GetString("loglevel"), viper.GetString("keydir"))
+	Long: `A web frontend for hiera-eyaml compatible PKCS7 encryption which allows users to
+encrypt passwords for hiera without installing eyaml and getting the public keys.
+Eyas allows batch encryption of whole YAML and CSV files for one or more keys.`,
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		closeLog, err := initLogging(viper.GetString("logfile"), viper.GetString("loglevel"))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = closeLog() }()
+		srv, err := server.New(server.Config{
+			Listen:   net.JoinHostPort(viper.GetString("bind"), strconv.Itoa(viper.GetInt("port"))),
+			TLS:      viper.GetBool("ssl"),
+			CertFile: viper.GetString("sslcert"),
+			KeyFile:  viper.GetString("sslkey"),
+			KeyDir:   viper.GetString("keydir"),
+			Version:  Version,
+		}, Static)
+		if err != nil {
+			return err
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return srv.Run(ctx)
 	},
 }
 
-// Execute executes the root command.
+var versionCmd = &cobra.Command{
+	Use:   "version",
+	Short: "Print the eyas version",
+	Run: func(cmd *cobra.Command, args []string) {
+		fmt.Fprintln(cmd.OutOrStdout(), Version)
+	},
+}
+
+// Execute runs the root command.
 func Execute() error {
 	return rootCmd.Execute()
 }
 
 func init() {
 	cobra.OnInitialize(initConfig)
+	rootCmd.AddCommand(versionCmd)
 
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "eyas.yaml", "Config file")
-	rootCmd.PersistentFlags().BoolP("ssl", "s", true, "Whether to use SSL or not")
-	rootCmd.PersistentFlags().IntP("port", "p", 8443, "Port to run the server on")
-	rootCmd.PersistentFlags().StringP("keydir", "k", "keys", "Folder containing directories with PKCS7 public keys")
-	rootCmd.PersistentFlags().StringP("logfile", "l", "", "Where to log, defaults to stdout")
-	rootCmd.PersistentFlags().StringP("loglevel", "L", "info", "Loglevel can be one of panic, fatal, error, warn, info, debug, trace")
-	viper.BindPFlag("ssl", rootCmd.PersistentFlags().Lookup("ssl"))
-	viper.SetDefault("ssl", true)
-	viper.BindPFlag("port", rootCmd.PersistentFlags().Lookup("port"))
-	viper.SetDefault("port", 8443)
-	viper.BindPFlag("keydir", rootCmd.PersistentFlags().Lookup("keydir"))
-	viper.SetDefault("keydir", "keys")
-	viper.BindPFlag("logfile", rootCmd.PersistentFlags().Lookup("logfile"))
-	viper.SetDefault("logfile", "")
-	viper.BindPFlag("loglevel", rootCmd.PersistentFlags().Lookup("loglevel"))
-	viper.SetDefault("loglevel", "info")
+	f := rootCmd.PersistentFlags()
+	f.StringVar(&cfgFile, "config", "eyas.yaml", "Config file (optional unless given explicitly)")
+	f.BoolP("ssl", "s", true, "Whether to use SSL or not")
+	f.StringP("bind", "b", "", "Address to listen on, all interfaces if empty")
+	f.IntP("port", "p", 8443, "Port to run the server on")
+	f.String("sslcert", "ssl/server.crt", "TLS certificate file (PEM)")
+	f.String("sslkey", "ssl/server.key", "TLS private key file (PEM, unencrypted)")
+	f.StringP("keydir", "k", "keys", "Folder containing directories with PKCS7 public keys")
+	f.StringP("logfile", "l", "", "Where to log, defaults to stderr")
+	f.StringP("loglevel", "L", "info", "Loglevel can be one of panic, fatal, error, warn, info, debug, trace")
+	for _, name := range []string{"ssl", "bind", "port", "sslcert", "sslkey", "keydir", "logfile", "loglevel"} {
+		if err := viper.BindPFlag(name, f.Lookup(name)); err != nil {
+			panic(err)
+		}
+	}
 }
 
 func initConfig() {
-	viper.SetConfigFile(cfgFile)
+	viper.SetEnvPrefix("EYAS")
+	viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 	viper.AutomaticEnv()
-	if err := viper.ReadInConfig(); err != nil {
-		fmt.Println("Error reading config file ", viper.ConfigFileUsed())
-		os.Exit(1)
+	viper.SetConfigFile(cfgFile)
+	viper.SetConfigType("yaml")
+	err := viper.ReadInConfig()
+	if err == nil {
+		return
 	}
+	// The default config file is optional (containers, packages), an
+	// explicitly requested one is not.
+	_, notFound := errors.AsType[viper.ConfigFileNotFoundError](err)
+	if !rootCmd.PersistentFlags().Changed("config") && (notFound || errors.Is(err, fs.ErrNotExist)) {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "Error reading config file %s: %v\n", cfgFile, err)
+	os.Exit(1)
 }

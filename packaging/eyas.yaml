@@ -1,0 +1,21 @@
+---
+# eyas configuration. Every setting can also be given as command line flag
+# or as environment variable with the prefix EYAS_ (e.g. EYAS_PORT=8443).
+
+# Serve https. Without TLS, passwords are transmitted in clear text, so only
+# disable it behind a TLS terminating reverse proxy.
+ssl: true
+sslcert: /etc/eyas/ssl/server.crt
+sslkey: /etc/eyas/ssl/server.key
+
+# Address and port to listen on. An empty bind address listens on all interfaces.
+bind: ""
+port: 8443
+
+# One sub directory per puppet server, each containing public_key.pkcs7.pem.
+keydir: /etc/eyas/keys
+
+# Log to the journal (empty) or to a file below /var/log/eyas.
+logfile: ""
+# panic, fatal, error, warn, info, debug or trace
+loglevel: info

@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.go text eol=lf
+*.woff binary
+*.woff2 binary
+*.ogg binary
+*.webm binary
+*.m4a binary
