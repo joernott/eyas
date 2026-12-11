@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The original hiera-eyaml is used to verify that its CLI can decrypt
+      # what eyas encrypts.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Install hiera-eyaml
+        run: gem install --no-document hiera-eyaml && eyaml version
+      - name: Test
+        run: scripts/test.sh
+        env:
+          COVERAGE: "1"
+          EYAS_REQUIRE_EYAML: "1"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: dist/coverage.out
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test -count=1 ./...
+
+  build:
+    needs: [lint, test, test-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v4
+      - name: Build binaries
+        run: scripts/build-binaries.sh
+      - name: Build RPM and DEB packages
+        run: REBUILD=0 scripts/build-packages.sh
+      - name: Build container image
+        run: scripts/build-container.sh
+      - name: Smoke test container
+        run: |
+          set -euo pipefail
+          version="$(source scripts/lib.sh && echo "${VERSION}")"
+          docker run -d --name eyas -p 8080:8080 "eyas:${version}"
+          for i in $(seq 1 30); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' eyas)"
+            [ "${status}" = "healthy" ] && break
+            sleep 2
+          done
+          docker ps
+          [ "${status}" = "healthy" ] || { docker logs eyas; exit 1; }
+          curl -fsS http://localhost:8080/ | grep -q "EYAml Server"
+          curl -fsS http://localhost:8080/api/version
+          docker rm -f eyas
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.rpm
+            dist/*.deb
+
+  package-test:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: rockylinux/rockylinux:9
+            install: dnf install -y /dist/*x86_64.rpm
+          - image: rockylinux/rockylinux:10
+            install: dnf install -y /dist/*x86_64.rpm
+          - image: debian:13
+            install: apt-get update -q && apt-get install -y /dist/*amd64.deb
+          - image: ubuntu:24.04
+            install: apt-get update -q && apt-get install -y /dist/*amd64.deb
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Install and run on ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" "${{ matrix.image }}" sh -euxc '
+            ${{ matrix.install }}
+            eyas version
+            id eyas
+            test -f /etc/eyas/eyas.yaml
+            test -d /etc/eyas/keys
+            test -f /usr/lib/systemd/system/eyas.service
+            eyas --config /etc/eyas/eyas.yaml --ssl=false --port 8080 &
+            sleep 2
+            eyas --config /etc/eyas/eyas.yaml --ssl=false --port 8080 healthcheck
+          '

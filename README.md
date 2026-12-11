@@ -1,128 +1,193 @@
-EYaS - EYaml Server - Documentation
------------------------------------
+# EYaS - EYaml Server
 
-[Purpose](#docu_purpose)
-[Usage](#docu_usage)
-[Frontend](#docu_frontend)
-[Installation](#docu_installation)
-[Configuration](#docu_configuration)
+EYaS is a web frontend for [hiera-eyaml](https://github.com/voxpupuli/hiera-eyaml)
+compatible encryption. Users can encrypt passwords for hiera without installing
+eyaml or getting the public keys of the puppet servers, and lazy administrators
+can encrypt a whole hiera YAML file or a CSV export of a password manager for
+several puppet servers at once.
 
-### Purpose
+EYaS encrypts natively in Go. The values are identical in structure to those of
+`eyaml encrypt` (PKCS7 with AES-256-CBC and RSA key transport) and are decrypted
+by hiera-eyaml as usual. Neither eyaml nor Ruby are needed.
 
-EYAaS is a simple web frontend to [eyaml](https://github.com/voxpupuli/hiera-eyaml) encryption. Its intended audience are users who don't have eyaml installed or access to the public keys as well as lazy system administrators (like me) who need to generate/encrypt a lot of passwords at once.
+## Features
 
-Written in go and using the original eyaml cli as the main workhorse, EYas provides a simple interface to encrypt a single password, a whole yaml- or csv file for one or more puppet servers (using different pkcs7 keys).
+- Encrypt a **single value**, all values of a **YAML** file or a **CSV** list.
+- Encrypt for **several PKCS7 keys** (puppet servers) in one go.
+- **Block** (folded, 60 columns, as `eyaml encrypt -o block`) or **string** output.
+- YAML: nested hashes and arrays are encrypted, keys, comments and order are kept;
+  booleans, empty values, already encrypted values and `lookup_options` are left alone.
+- Packages for RHEL/Fedora (RPM) and Debian/Ubuntu (DEB), binaries for Linux and
+  Windows, and a container image.
+- LCARS user interface, because why not.
 
-It aims for easy setup and configuration as well as convenience.
+## Installation
 
-### Usage
+Packages, archives and checksums are published on the
+[release page](https://github.com/joernott/eyas/releases).
 
-#### systemd service
+### RPM (RHEL, Rocky, Alma, Fedora)
 
-When using the provided RPM, a [systemd](https://systemd.io/) [service](https://www.freedesktop.org/software/systemd/man/systemd.service.html#) will be provided. Use systemctl start eyas.service to start it and systemctl enable eyas.service to start it automatically when the server boots.
+```sh
+sudo dnf install ./eyas-<version>-1.x86_64.rpm
+```
 
-#### docker / podman container
+### DEB (Debian, Ubuntu)
 
-When using the provided Dockerfile to build a container, this container can be started with podman run --rm --expose=8443 --volume=./keys:/keys:ro --volume=./ssl:/ssl:ro eyas:latest.
+```sh
+sudo apt install ./eyas_<version>-1_amd64.deb
+```
 
-#### Start manually
+The packages install
 
-When starting EYaS without parameters, it will start a web server using its default settings.
+| Path | Content |
+| --- | --- |
+| `/usr/bin/eyas` | the server |
+| `/etc/eyas/eyas.yaml` | configuration (kept on updates) |
+| `/etc/eyas/keys/` | one directory per puppet server with its `public_key.pkcs7.pem` |
+| `/etc/eyas/ssl/` | place for `server.crt` and `server.key` |
+| `/usr/lib/systemd/system/eyas.service` | systemd service running as user `eyas` |
 
-The web server uses https by default and listens on port 8443. Specify --ssl=false to use http instead. This is insecure, as passwords can be transmitted as clear text and should only be used when you can secure communications between the web browser and the server by other means (reverse proxy).
+After adding keys and a certificate:
 
-EYaS assumes to find its ssl certificate and key in the "ssl" directory in its working directory named server.crt and server.key. You can use [Let's Encrypt](https://letsencrypt.org/de/) to create and manage these certificates or create your own. Currently, golang does not support encrypted keys, so the key needs to be unencrypted. Refer to [the setup documentation](#setup) for more information.
+```sh
+sudo systemctl enable --now eyas.service
+```
 
-It will assume, that "eyaml" is somewhere in its path and the directory "keys" contains folders for every puppetserver which in turn contain a "public\_key.pkcs7.pem" with the servers public key. You can use the --keydir parameter to choose a diffent directory.
+### Binary archive (other Linux distributions, Windows)
 
-The application logs tom stdout by default. This can be changed by providing the name of a log file with the --logfile parameter. The log level can be set with the --loglevel parameter. Valid log levels are panic, fatal, error, warn, info, debug and trace. By default, the log level is set to "info".
+Unpack `eyas_<version>_linux_<arch>.tar.gz` (or the Windows `.zip`), copy
+`eyas.yaml.example` to `eyas.yaml` and adapt it. The Linux archive contains
+the systemd unit `eyas.service`, which expects the binary in `/usr/bin` and the
+configuration in `/etc/eyas`.
 
-### Web Frontend
+### Container
 
-EYaS is quite simple to use. The menu on the left side of the screen has three buttons "Single key", "YAML" and "CSV" where you can choose whether you want to encrypt a single password or a whole list in either YAML or CSV format. The button "Output" shows the last output and when you read this, chances are quite high, that you already figured out, what the button "Documentation" is for.
+```sh
+docker run -d -p 8080:8080 -v ./keys:/keys:ro ghcr.io/joernott/eyas:latest
+```
 
-#### Encrypting a single key
+The image listens on port 8080 **without TLS** and is meant to run behind a TLS
+terminating reverse proxy. [deploy/docker-compose](deploy/docker-compose/) contains
+a complete example with [traefik](https://traefik.io/) and Let's Encrypt
+certificates. To serve https directly, mount certificate and key and set
+`EYAS_SSL=true`, `EYAS_SSLCERT` and `EYAS_SSLKEY`.
 
-To encrypt a single sensitive key, you select the page by clicking on the "Single Key" entry. The name of your key goes into the "Key" field. If you want to generate an entry for the parameter "mypassword" of the puppet module "mymodule", you write "mymodule::mypassword" here.
+## Configuration
 
-The fields "Password" and "Repeat password" are used to set the password. They must match.
+Settings are read from command line flags, environment variables with the
+prefix `EYAS_` and the config file, in this order of precedence.
 
-Use "Output type" to specify whether you want the encrypted result as a multiline block or a single very long line of text.
+| Flag | Environment | Default | Description |
+| --- | --- | --- | --- |
+| `--config` | | `eyas.yaml` | Config file. Optional, unless given explicitly. |
+| `-b`, `--bind` | `EYAS_BIND` | (all) | Address to listen on |
+| `-p`, `--port` | `EYAS_PORT` | `8443` | Port to listen on |
+| `-s`, `--ssl` | `EYAS_SSL` | `true` | Serve https |
+| `--sslcert` | `EYAS_SSLCERT` | `ssl/server.crt` | Certificate (PEM) |
+| `--sslkey` | `EYAS_SSLKEY` | `ssl/server.key` | Private key (PEM, unencrypted) |
+| `-k`, `--keydir` | `EYAS_KEYDIR` | `keys` | Directory with the PKCS7 public keys |
+| `-l`, `--logfile` | `EYAS_LOGFILE` | (stderr) | Log file (JSON) |
+| `-L`, `--loglevel` | `EYAS_LOGLEVEL` | `info` | panic, fatal, error, warn, info, debug, trace |
 
-The list in "Use PKCS7 key(s)"" shows all available public keys which can be used for encryption. If you need to set up the same entry across multiple puppet servers which use different key pairs, you can select multiple keys at once to generate them together.
+Example `eyas.yaml`: see [packaging/eyas.yaml](packaging/eyas.yaml).
 
-Press "Encrypt" to encrypt the key. The content of your form will be processed by the server and upon success, you will be redirected to the "Output" page
+Without TLS, passwords are transmitted in clear text. Only use `--ssl=false`
+behind a reverse proxy that terminates TLS.
 
-#### Encrypt a yaml file
+Further commands: `eyas version` prints the version, `eyas healthcheck` checks
+the `/healthz` endpoint of the local server (used by the container health check).
 
-Use the "YAML" button in the menu to encrypt a hiera yaml file in one go. Paste the content into the "YAML" textarea, choose the output type and PKCS7 keys as described above and click on "Encrypt". Depending on the number of entries, this may take a while. The output page will contain the output for every selected key.
+### Keys
 
-#### Encrypt passwords from a CSV list
+For every puppet server to encrypt for, the key directory contains a
+sub directory with the server's public key `public_key.pkcs7.pem` (on the puppet
+server usually `/etc/puppetlabs/puppet/eyaml/public_key.pkcs7.pem`). The names of
+the sub directories are shown in the UI. Keys can be added or removed while EYaS
+is running.
 
-Several password managers can export their data as comma separated text (sometimes with other separators). Use the "CSV" button to get to the form. Here, you paste the contents of your file into the CSV text area. Then you specify, in which column the key and in which the password can be found, by typing their number into the "Key column" and "Password column" fields. Column numbering starts at 0. The field "Separator" specifies, which separator is used between the fields (defaults to a comma).
+```text
+keys/
+├── puppet-prod/public_key.pkcs7.pem
+└── puppet-test/public_key.pkcs7.pem
+```
 
-"Output type" and "Use PKCS7 key(s)" work the same way as described above for the single key. Klick on "Encrypt" to find the results on the "Output" page. Depending on the number of entries, the encryption may take a while.
+EYaS never needs the private keys.
 
-### Installation
+## Usage
 
-#### RPM
+The menu on the left offers:
 
-On a RHEL compatible system, use the RPM provided on the [release page](https://github.com/joernott/eyas/releases) to install EYaS into /usr/lib/eyas. The RPM will also provide a systemd service to start the server.
+- **Single key**: enter the hiera key (e.g. `mymodule::mypassword`), the password
+  twice, the output format and one or more keys.
+- **YAML**: paste a hiera YAML file. All string and number values are encrypted.
+  Numbers become strings, as eyaml only stores strings.
+- **CSV**: paste CSV data and specify the key and password columns (starting at 0),
+  the separator (a single character, `\t` for tab) and whether to skip a header line.
+- **Output**: the result for each selected key, with buttons to copy or download it.
 
-Download the rpm from the [release page](https://github.com/joernott/eyas/releases) and save it somewhere (e.g. tmp). Then use your system installer to install it. Use the [instructions on the hiera-eyaml Site](https://github.com/voxpupuli/hiera-eyaml#setup) to install eyaml.
+### API
 
-On Redhat 7 / CentOS 7:
+The UI uses a small JSON API, which can also be used directly. Encryption
+requests are `application/x-www-form-urlencoded` POSTs; `use` may be repeated.
 
-`sudo yum install /path/to/eyas/rpm sudo gem install hiera-eyaml`
+| Endpoint | Parameters |
+| --- | --- |
+| `GET /api/keys` | |
+| `GET /api/version` | |
+| `POST /api/encrypt/single` | `key`, `password1`, `password2` (optional), `output`, `use` |
+| `POST /api/encrypt/yaml` | `yaml`, `output`, `use` |
+| `POST /api/encrypt/csv` | `csv`, `keycol`, `passcol`, `separator`, `header`, `output`, `use` |
+| `GET /healthz` | |
 
-On Redhat 8 / Fedora etc
+```sh
+curl -s https://eyas.example.com/api/encrypt/single \
+  -d key=mymodule::password --data-urlencode password1='s3cret' \
+  -d output=string -d use=puppet-prod
+```
 
-`sudo dnf install /path/to/eyas/rpm sudo gem install hiera-eyaml`
+Responses have the form `{"error": null, "data": {"puppet-prod": "..."}}`; errors
+set `error` to `{"id": "...", "message": "...", "error": "..."}`.
 
-#### Other Linux distros
+## Development
 
-Use the tar.gz archive provided on the [release page](https://github.com/joernott/eyas/releases) to install eyas. Afterwards copy the systemd service file to the right place and install eyaml.
+Requirements: Go 1.27, bash. Docker or podman for the container.
 
-`sudo mkdir /usr/lib/eyas sudo tar -C /usr/lib/eyas -xzf /path/to/eyas/archive sudo mv /usr/lib/eyas/eyas.service /usr/lib/systemd/system/ sudo systemctl service-reload sudo gem install hiera-eyaml`
+| Script | Purpose |
+| --- | --- |
+| `scripts/test.sh` | gofmt, go vet, golangci-lint (if installed) and the tests with race detector. `COVERAGE=1` writes `dist/coverage.out`. |
+| `scripts/build-binaries.sh` | Binaries and archives for linux/amd64, linux/arm64 and windows/amd64 in `dist/`. |
+| `scripts/build-packages.sh` | RPM and DEB packages via [nfpm](https://nfpm.goreleaser.com/) (used from `PATH` or run with `go run`). |
+| `scripts/build-container.sh` | Container image (`IMAGE`, `PLATFORMS`, `PUSH=1`). |
+| `scripts/build-all.sh` | All of the above plus `dist/SHA256SUMS`. |
 
-#### Windows
+The version is taken from `git describe` (tag `v1.2.3` → `1.2.3`) or the
+`VERSION` environment variable.
 
-Figure out, how to install ruby and hiera eyaml on Windows. Then create a directory "eyas" in "C:\\Program Files" and copy the eyas.exe from the [release page](https://github.com/joernott/eyas/releases) into that folder.
+If [hiera-eyaml](https://github.com/voxpupuli/hiera-eyaml) is installed
+(`gem install hiera-eyaml`), the tests also verify that the original eyaml CLI
+decrypts what EYaS encrypts. CI always runs these compatibility tests.
 
-### Configuration
+### CI and releases
 
-#### Commandline
+- [CI](.github/workflows/ci.yml) runs on every push and pull request: lint, tests
+  (Linux incl. hiera-eyaml compatibility, Windows), builds of binaries, packages
+  and container, a container smoke test and package installation tests on
+  Rocky Linux 9/10, Debian 13 and Ubuntu 24.04.
+- [Release](.github/workflows/release.yml) runs on tags `v*`: CI, then it
+  publishes archives, RPM/DEB packages and checksums as a GitHub release and
+  pushes the multi-arch image `ghcr.io/joernott/eyas:<version>` (and `latest`).
 
-EYAS uses cobra/viper for parsing the commandline flags and the config file "eyas.yaml". The following parameters are supported:
+```sh
+git tag -a v2.0.0 -m "eyas 2.0.0" && git push origin v2.0.0
+```
 
-\--config string
+## License
 
-Config file (default "eyas.yaml")
+BSD 3-Clause, see [LICENSE](LICENSE).
 
-\-h, --help
-
-help for eyas
-
-\-k, --keydir string
-
-Folder containing directories with PKCS7 public keys (default "keys")
-
-\-l, --logfile string
-
-Where to log, defaults to stdout
-
-\-L, --loglevel string
-
-Loglevel can be one of panic, fatal, error, warn, info, debug, trace (default "info")
-
-\-p, --port int
-
-Port to run the server on (default 8443)
-
-\-s, --ssl
-
-Whether to use SSL or not (default true)
-
-#### Keys
-
-For every PKCS7 key you want to encrypt for, the keydir must contain a folder which in turn contains a file named "public\_key.pkcs7.pem" containing the PUBLIC key to encrypt for. The name of the folders are used in the UI to select the keys.
+The UI uses [LCARS](https://github.com/joernweissenborn/lcars) by Joern
+Weissenborn et al. (MIT, see [doc/lcars.LICENSE.txt](doc/lcars.LICENSE.txt));
+`web/css/lcars.min.css`, `web/js/lcars_audio.js` and `web/audio/` are the
+unmodified upstream files (last upstream change: January 2021). EYaS specific
+styles are in `web/css/eyas.css`.

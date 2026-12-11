@@ -1,0 +1,73 @@
+# eyas behind traefik with automatic Let's Encrypt certificates.
+#
+#   cp .env.example .env    # set EYAS_HOSTNAME and ACME_EMAIL
+#   mkdir -p keys/puppet1 && cp /path/to/public_key.pkcs7.pem keys/puppet1/
+#   docker compose up -d
+#
+# EYAS_HOSTNAME must resolve to this host and ports 80/443 must be reachable
+# from the internet for the ACME TLS challenge.
+
+name: eyas
+
+services:
+  traefik:
+    image: traefik:v3.8.2
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=eyas_proxy
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?set ACME_EMAIL in .env}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.caserver=${ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --log.level=${TRAEFIK_LOG_LEVEL:-INFO}
+      - --global.sendanonymoususage=false
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    networks:
+      - proxy
+    security_opt:
+      - no-new-privileges:true
+
+  eyas:
+    image: ${EYAS_IMAGE:-ghcr.io/joernott/eyas}:${EYAS_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      EYAS_LOGLEVEL: ${EYAS_LOGLEVEL:-info}
+    volumes:
+      - ./keys:/keys:ro
+    networks:
+      - proxy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.eyas.rule=Host(`${EYAS_HOSTNAME:?set EYAS_HOSTNAME in .env}`)
+      - traefik.http.routers.eyas.entrypoints=websecure
+      - traefik.http.routers.eyas.tls.certresolver=letsencrypt
+      - traefik.http.routers.eyas.middlewares=eyas-headers${EYAS_AUTH_MIDDLEWARE:-}
+      - traefik.http.services.eyas.loadbalancer.server.port=8080
+      - traefik.http.middlewares.eyas-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.eyas-headers.headers.stsIncludeSubdomains=true
+      # Optional basic authentication: set EYAS_AUTH_MIDDLEWARE=,eyas-auth and
+      # EYAS_BASIC_AUTH in .env (see .env.example).
+      - traefik.http.middlewares.eyas-auth.basicauth.users=${EYAS_BASIC_AUTH:-}
+
+networks:
+  proxy:
+
+volumes:
+  letsencrypt:

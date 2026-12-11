@@ -1,0 +1,76 @@
+# nfpm configuration for the RPM and DEB packages, used by scripts/build-packages.sh.
+# VERSION and ARCH (amd64/arm64) come from the environment; the script stages
+# the binary for ARCH as .pkgroot/eyas (nfpm does not expand variables in src).
+name: eyas
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: "1"
+section: admin
+priority: optional
+maintainer: Joern Ott <joern.ott@ott-consult.de>
+vendor: Ott-Consult UG
+homepage: https://github.com/joernott/eyas
+license: BSD-3-Clause
+description: |
+  EYAml Server - a web frontend for hiera-eyaml compatible PKCS7 encryption.
+  Encrypts single passwords, whole hiera YAML files or CSV lists for one or
+  more puppet servers. Encryption is done natively, eyaml/ruby is not needed.
+
+contents:
+  - src: .pkgroot/eyas
+    dst: /usr/bin/eyas
+    file_info:
+      mode: 0755
+  - src: packaging/eyas.service
+    dst: /usr/lib/systemd/system/eyas.service
+    file_info:
+      mode: 0644
+  - src: packaging/eyas.yaml
+    dst: /etc/eyas/eyas.yaml
+    type: config|noreplace
+    file_info:
+      mode: 0640
+      owner: root
+      group: eyas
+  - dst: /etc/eyas/keys
+    type: dir
+    file_info:
+      mode: 0755
+  - dst: /etc/eyas/ssl
+    type: dir
+    file_info:
+      mode: 0750
+      owner: root
+      group: eyas
+  - src: README.md
+    dst: /usr/share/doc/eyas/README.md
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/eyas/LICENSE
+    file_info:
+      mode: 0644
+
+scripts:
+  preinstall: packaging/scripts/preinstall.sh
+  postinstall: packaging/scripts/postinstall.sh
+  preremove: packaging/scripts/preremove.sh
+  postremove: packaging/scripts/postremove.sh
+
+overrides:
+  rpm:
+    depends:
+      - shadow-utils
+  deb:
+    depends:
+      - adduser
+
+rpm:
+  group: Applications/System
+  summary: Web frontend for hiera-eyaml compatible encryption
+  compression: zstd
+
+deb:
+  compression: zstd

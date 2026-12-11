@@ -16,3 +16,15 @@
 
 # Ignore pkcs7 key directories
 keys/*
+
+# Build output
+dist/
+
+# Local deployment settings
+deploy/docker-compose/.env
+deploy/docker-compose/keys/*
+!deploy/docker-compose/keys/.gitkeep
+.pkgroot/
+
+# TLS private keys
+ssl/*.key
