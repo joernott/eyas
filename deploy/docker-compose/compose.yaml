@@ -11,7 +11,7 @@ name: eyas
 
 services:
   traefik:
-    image: traefik:v3.8.2
+    image: traefik:v3.8.3
     restart: unless-stopped
     command:
       - --providers.docker=true
